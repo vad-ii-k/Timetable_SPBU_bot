@@ -1,6 +1,7 @@
 """ Middlewares """
 
 import asyncio
+import logging
 import time
 from contextlib import suppress
 from typing import Any, Awaitable, Callable
@@ -14,6 +15,8 @@ from aiogram.utils.i18n import gettext as _
 
 from tgbot.config import bot
 from tgbot.handlers.helpers import delete_message
+
+logger = logging.getLogger(__name__)
 
 
 class SafeChatActionSender(ChatActionSender):
@@ -73,6 +76,7 @@ class ActionMiddleware(BaseMiddleware):
                 try:
                     return await asyncio.wait_for(handler(event, data), timeout=110)
                 except asyncio.TimeoutError:
+                    logger.warning("Хендлер дольше 110 с chat_id=%s", message.chat.id)
                     if isinstance(event, CallbackQuery):
                         await delete_message(message)
                     return await message.answer(_("⚠ Превышено время ожидания ответа :(\n" "🔄 Попробуйте снова❕"))

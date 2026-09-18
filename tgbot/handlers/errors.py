@@ -55,7 +55,7 @@ async def errors_handler(exception: ErrorEvent):
         return
 
     if isinstance(err, TelegramNetworkError):
-        logger.warning("Таймаут Telegram: %s", err)
+        # method пишет TelegramSession; админам не дублируем
         return
 
     if isinstance(err, TelegramBadRequest):

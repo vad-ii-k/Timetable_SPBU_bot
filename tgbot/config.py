@@ -1,11 +1,43 @@
 """ Setting configs for the bot from environment variables """
 
+import logging
 from dataclasses import dataclass
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramNetworkError
+from aiogram.methods.base import TelegramMethod, TelegramType
 from environs import Env
+
+logger = logging.getLogger(__name__)
+
+# getUpdates уже пишет dispatcher; sendChatAction глотается в SafeChatActionSender
+_SKIP_NETWORK_LOG = frozenset({"getUpdates", "sendChatAction"})
+
+
+class TelegramSession(AiohttpSession):
+    """Логирует method Bot API при таймауте/обрыве, иначе в логе только «Request timeout error»."""
+
+    async def make_request(
+        self,
+        bot: Bot,
+        method: TelegramMethod[TelegramType],
+        timeout: int | None = None,
+    ) -> TelegramType:
+        try:
+            return await super().make_request(bot, method, timeout)
+        except TelegramNetworkError as err:
+            api_method = method.__api_method__
+            if api_method not in _SKIP_NETWORK_LOG:
+                logger.warning(
+                    "Telegram сеть method=%s chat_id=%s: %s",
+                    api_method,
+                    getattr(method, "chat_id", None),
+                    err.message,
+                )
+            raise
 
 
 @dataclass(slots=True, frozen=True)
@@ -128,4 +160,8 @@ def load_config(path: str = None) -> Config:
 
 
 app_config = load_config(".env")
-bot = Bot(token=app_config.tg_bot.token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+bot = Bot(
+    token=app_config.tg_bot.token,
+    session=TelegramSession(),
+    default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+)
