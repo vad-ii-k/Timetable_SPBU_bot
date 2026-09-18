@@ -20,7 +20,8 @@ program_ids: list[str] = []
 groups: list[GroupSearchInfo] = []
 
 _REQUEST_ATTEMPTS = 10
-_REQUEST_TIMEOUT = ClientTimeout(total=60)
+# LETT /programs/levels на проде часто отвечает дольше 60 с
+_REQUEST_TIMEOUT = ClientTimeout(total=180, sock_connect=15)
 _REQUEST_PAUSE = 1.0
 # Фон: лучше подождать лимит TT API, чем пропустить программу
 _MAX_429_WAIT = 300.0
