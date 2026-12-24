@@ -1,24 +1,22 @@
-FROM node:22.23.2-alpine AS styles-compiler
+FROM node:26.15.1-alpine3.25 AS styles
+WORKDIR /styles
 
+COPY data/styles/ .
+RUN npx sass --no-source-map index.scss /dist/index.css && cp -R fonts /dist/
+
+
+FROM python:3.14.11-slim-trixie AS base
 WORKDIR /app
 
-COPY ./data/styles/ data/styles/
-RUN npx sass --no-source-map data/styles/index.scss styles/index.css \
-    && cp -R data/styles/fonts styles/
 
-
-FROM python:3.12.13-bookworm AS dependencies
-
-WORKDIR /app
-
+FROM base AS dependencies
 RUN pip install poetry && python -m venv /venv
 COPY poetry.lock pyproject.toml ./
-RUN VIRTUAL_ENV=/venv POETRY_REQUESTS_MAX_RETRIES=3 poetry install --no-interaction --no-root --only main
+RUN VIRTUAL_ENV=/venv POETRY_REQUESTS_MAX_RETRIES=3 \
+    poetry install --only main --no-root --no-interaction
 
 
-FROM python:3.12.13-slim-bookworm
-
-WORKDIR /app
+FROM base
 ENV PATH="/venv/bin:$PATH"
 
 RUN apt-get update \
@@ -26,12 +24,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=dependencies /venv /venv
-COPY --from=styles-compiler /app/styles data/compiled_html_pages/styles/
-COPY data/html_templates/ data/html_templates/
-COPY data/images/ data/images/
-COPY tgbot/ tgbot/
+COPY --from=styles /dist/ data/compiled_html_pages/styles/
+COPY --exclude=data/styles --exclude=poetry.lock --exclude=pyproject.toml . .
 RUN pybabel compile -d tgbot/locales -D messages
-COPY alembic_migrations/ alembic_migrations/
-COPY alembic.ini bot.py ./
 
 ENTRYPOINT [ "/bin/sh", "-c" ]

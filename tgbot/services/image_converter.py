@@ -1,7 +1,7 @@
 """Render schedule HTML to a Telegram PNG without starting a browser."""
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
+from concurrent import futures
 from datetime import date, timedelta
 from io import BytesIO
 from itertools import groupby
@@ -19,7 +19,7 @@ from tgbot.services.schedule.class_schedule import EducatorSchedule, GroupSchedu
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 # PDFium is not thread-safe. Serialize rendering without blocking Telegram updates.
-RENDERER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="schedule")
+RENDERER = futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="schedule")
 
 templates = Environment(loader=FileSystemLoader(DATA / "html_templates"), autoescape=True)
 templates.filters["date_format_ru"] = lambda value: format_date(value, "EEEE, d MMM", locale="ru")
