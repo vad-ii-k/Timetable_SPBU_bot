@@ -52,16 +52,13 @@ class StudyEvent(BaseModel, ABC):
         return value.replace("<", "").replace(">", "")
 
     @model_validator(mode="after")
-    def separation_of_subject(cls, values: Self):
-        """
-        Separation of subject into name and type of event
-        :param values: example *Методы вычислений и вычислительный практикум, лекция*
-        :return:
-        """
-        values.name, values.event_format = (
-            values.name.rsplit(sep=", ", maxsplit=1) if values.name.rfind(", ") != -1 else (values.name, "—")
-        )
-        return values
+    def separation_of_subject(self) -> Self:
+        """Split the subject at the last comma separating its name and format."""
+        if ", " in self.name:
+            self.name, self.event_format = self.name.rsplit(", ", 1)
+        else:
+            self.event_format = "—"
+        return self
 
 
 TypeOfStudyEvents = TypeVar("TypeOfStudyEvents")
@@ -85,22 +82,14 @@ class EventsDay(BaseModel, Generic[TypeOfStudyEvents]):
         return value.split("T")[0]
 
     @model_validator(mode="after")
-    def combining_locations_of_events(cls, values: Self):
-        """
-        Validator separates addresses of all events of the day from cabinet and,
-        if addresses match, records address in general_location, and replaces locations with cabinet number
-        :param values:
-        :return:
-        """
-        locations = {event.location.rsplit(",", 1)[0] for event in values.events}
+    def combining_locations_of_events(self) -> Self:
+        """Show a shared address once per day and keep room numbers on the events."""
+        locations = {event.location.rsplit(",", 1)[0] for event in self.events}
         if len(locations) == 1:
-            values.general_location = locations.pop()
-            for value in values.events:
-                if value.location.rfind(",") != -1:
-                    value.location = value.location.rsplit(",", maxsplit=1)[1].strip(" ")
-                else:
-                    value.location = "—"
-        return values
+            self.general_location = locations.pop()
+            for event in self.events:
+                event.location = event.location.rsplit(",", 1)[1].strip(" ") if "," in event.location else "—"
+        return self
 
     async def events_day_converter_to_msg(self) -> str:
         """
