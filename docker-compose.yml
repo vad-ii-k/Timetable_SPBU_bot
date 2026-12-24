@@ -14,12 +14,7 @@ services:
         depends_on:
             - postgres
             - redis
-        # Список из одного элемента: иначе Compose режет строки на argv,
-        # и /bin/sh -c получает только «python» → exit 0 и restart-loop.
-        command:
-            - |
-                python -m alembic upgrade head
-                poetry run python bot.py
+        command: ["python -m alembic upgrade head && exec python bot.py"]
 
     redis:
         <<: *common

@@ -1,5 +1,8 @@
 # IDEs and editors
 .idea
+**/__pycache__/
+.venv/
+venv/
 
 # Docker files
 .dockerignore
