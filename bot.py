@@ -61,6 +61,7 @@ async def main():
     logging.getLogger("gino").setLevel(logging.WARNING)
     logging.getLogger("aiohttp").setLevel(logging.WARNING)
     logging.getLogger("apscheduler.executors").setLevel(logging.WARNING)
+    logging.getLogger("weasyprint.progress").setLevel(logging.WARNING)
     logger.info("Starting bot...")
 
     await connect_to_db()
