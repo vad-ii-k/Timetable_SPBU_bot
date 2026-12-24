@@ -6,12 +6,11 @@ from pathlib import Path
 from typing import Callable, Coroutine
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
-from aiohttp_socks import ProxyConnectionError, ProxyConnector, ProxyError
 
 from tgbot.config import app_config
 from tgbot.services.db_api.db_commands import database
 from tgbot.services.schedule.data_classes import GroupSearchInfo, StudyLevel
-from tgbot.services.timetable_api.api_request import wait_after_429
+from tgbot.services.timetable_api.api_request import request_error_summary, wait_after_429
 from tgbot.services.timetable_api.timetable_api import TT_API_URL, get_study_divisions
 
 logger = logging.getLogger(__name__)
@@ -51,14 +50,8 @@ async def request(session: ClientSession, url: str) -> dict | None:
                     return {"Groups": []}
                 if response.status < 500:
                     return {}
-        except (ProxyError, ProxyConnectionError, TimeoutError, ClientError) as err:
-            logger.warning(
-                "TT API request failed (попытка %s/%s, %s): %s",
-                attempt,
-                _REQUEST_ATTEMPTS,
-                url,
-                str(err) or type(err).__name__,
-            )
+        except (TimeoutError, ClientError) as err:
+            logger.warning("TT API сбой (попытка %s/%s): %s", attempt, _REQUEST_ATTEMPTS, request_error_summary(err))
         if attempt < _REQUEST_ATTEMPTS:
             await asyncio.sleep(min(attempt * 2, _MAX_429_WAIT))
     logger.error("TT API request failed after %s attempts (%s)", _REQUEST_ATTEMPTS, url)
@@ -67,12 +60,8 @@ async def request(session: ClientSession, url: str) -> dict | None:
 
 async def create_and_run_tasks(items: list[str], function: Callable[[ClientSession, str], Coroutine]) -> None:
     """Последовательные запросы к API с паузой, чтобы не нагружать timetable."""
-    connector = None
-    if app_config.proxy.ips:
-        connector = ProxyConnector.from_url(
-            f"HTTP://{app_config.proxy.login}:{app_config.proxy.password}@{app_config.proxy.ips[0]}"
-        )
-    async with ClientSession(connector=connector) as session:
+    proxy = app_config.proxy
+    async with ClientSession(proxy=proxy.url(proxy.ips[0]) if proxy.ips else None) as session:
         for item in items:
             try:
                 await function(session, item)

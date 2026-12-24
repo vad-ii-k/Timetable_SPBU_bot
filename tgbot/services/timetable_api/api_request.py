@@ -6,9 +6,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from random import shuffle
 
-from aiogram.client.session import aiohttp
-from aiohttp import ClientError, ClientResponse, ClientSession, ClientTimeout
-from aiohttp_socks import ProxyConnector, ProxyError
+from aiohttp import ClientError, ClientResponse, ClientResponseError, ClientSession, ClientTimeout
 
 from tgbot.config import app_config
 
@@ -21,6 +19,12 @@ _MAX_429_WAIT = 60.0
 
 class TimetableApiError(Exception):
     """TT API не вернул пригодный ответ (сеть, 429, пустое тело)."""
+
+
+def request_error_summary(error: ClientError | TimeoutError) -> str:
+    """Текст исключения aiohttp может содержать URL с паролем прокси."""
+    name = type(error).__name__
+    return f"{name} (HTTP {error.status})" if isinstance(error, ClientResponseError) else name
 
 
 def retry_after_seconds(response: ClientResponse) -> float | None:
@@ -61,17 +65,16 @@ async def request(url: str) -> dict | list:
     """
     shuffle(app_config.proxy.ips)
     for proxy_ip in app_config.proxy.ips:
-        connector = ProxyConnector.from_url(f"HTTP://{app_config.proxy.login}:{app_config.proxy.password}@{proxy_ip}")
-        async with ClientSession(connector=connector) as session:
+        async with ClientSession(proxy=app_config.proxy.url(proxy_ip)) as session:
             try:
                 async with session.get(url, timeout=ClientTimeout(total=5)) as resp:
                     if resp.status == 200:
                         return await resp.json()
                     logger.debug("TT API через прокси %s: HTTP %s %s", proxy_ip, resp.status, url)
-            except (ProxyError, TimeoutError, ClientError) as err:
-                logger.debug("TT API прокси %s: %s", proxy_ip, err)
+            except (TimeoutError, ClientError) as err:
+                logger.debug("TT API прокси: %s", request_error_summary(err))
                 break
-    async with aiohttp.ClientSession() as session:
+    async with ClientSession() as session:
         last_status: int | None = None
         for attempt in range(3):
             try:

@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
@@ -112,6 +113,10 @@ class Proxy:
     """ Password for proxies """
     ips: list[str]
     """ List of IP addresses for proxies """
+
+    def url(self, ip: str) -> str:
+        """Build an HTTP proxy URL, including credentials with reserved characters."""
+        return f"http://{quote(self.login, safe='')}:{quote(self.password, safe='')}@{ip}"
 
 
 @dataclass(slots=True, frozen=True)
