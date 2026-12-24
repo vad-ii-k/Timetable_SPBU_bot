@@ -8,7 +8,7 @@ from typing import Callable, Coroutine
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
 from tgbot.config import app_config
-from tgbot.services.db_api.db_commands import database
+from tgbot.services.db_api import db_commands as database
 from tgbot.services.schedule.data_classes import GroupSearchInfo, StudyLevel
 from tgbot.services.timetable_api.api_request import request_error_summary, wait_after_429
 from tgbot.services.timetable_api.timetable_api import TT_API_URL, get_study_divisions

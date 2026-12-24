@@ -9,7 +9,7 @@ from aiogram.types import FSInputFile, Message
 from tgbot.config import bot
 from tgbot.filters.admin import AdminFilter
 from tgbot.services.broadcaster import broadcast
-from tgbot.services.db_api.db_statistics import database_statistics
+from tgbot.services.db_api import db_statistics
 from tgbot.services.statistics import writing_statistics_to_csv
 
 admin_router = Router()
@@ -22,7 +22,7 @@ async def broadcast_news(message: Message):
     Command for sending out news to all users, available only to admins
     :param message: */broadcast news*
     """
-    tg_ids = await database_statistics.get_tg_ids_of_users()
+    tg_ids = await db_statistics.get_tg_ids_of_users()
     news = message.text.split(" ", maxsplit=1)[1]
     await broadcast(bot, users_ids=tg_ids, text=news, disable_notification=True)
 
@@ -33,10 +33,10 @@ async def get_statistics(message: Message):
     Command to get bot statistics in csv format, available only to admins
     :param message: */statistics*
     """
-    full_statistics = await database_statistics.get_full_statistics()
+    full_statistics = await db_statistics.get_full_statistics()
     await writing_statistics_to_csv(full_statistics)
 
-    number_of_users = await database_statistics.get_number_of_users()
+    number_of_users = await db_statistics.get_number_of_users()
     basic_statistics = f"📈 Количество пользователей: {number_of_users}\n"
 
     number_of_users_with_main_schedule = sum(user.schedule_name is not None for user in full_statistics)

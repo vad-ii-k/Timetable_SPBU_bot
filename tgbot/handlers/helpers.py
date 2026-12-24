@@ -1,7 +1,6 @@
 """ Auxiliary functions for event handling """
 
 import asyncio
-import logging
 import re
 from contextlib import suppress
 
@@ -14,31 +13,17 @@ from aiogram.utils.i18n import gettext as _
 from tgbot.config import bot
 from tgbot.keyboards.inline import create_schedule_keyboard, create_schedule_subscription_keyboard
 from tgbot.misc.cb_data import ScheduleCallbackFactory
-from tgbot.services.db_api.db_commands import database
+from tgbot.services.db_api import db_commands as database
+from tgbot.services.db_api.db_models import Settings
 from tgbot.services.schedule.data_classes import UserType
 from tgbot.services.schedule.getting_shedule import get_image_week_schedule, get_text_week_schedule
 
-logger = logging.getLogger(__name__)
-
 
 async def send_schedule(
-    state: FSMContext,
-    subscription: bool,
-    tg_user_id: int,
-    tt_id: int,
-    user_type: UserType,
+    state: FSMContext, settings: Settings, tt_id: int, user_type: UserType, *, subscription: bool = False
 ) -> None:
-    """
-    Function for sending a message with a schedule after selecting a group or teacher
-    :param state:
-    :param subscription: if true, an extra message is sent with a question about subscribing to the schedule
-    :param tg_user_id: telegram user id
-    """
-    user = await database.get_user(tg_user_id=tg_user_id)
-    if user is None:
-        logger.warning("Нет пользователя %s для расписания", tg_user_id)
-        return
-    settings = await database.ensure_settings(user, "ru")
+    """Send a week and optionally offer to make it the main schedule."""
+    tg_user_id = state.key.user_id
     is_picture = settings.schedule_view_is_picture
     reply_markup = await create_schedule_keyboard(
         is_photo=is_picture, callback_data=ScheduleCallbackFactory(tt_id=tt_id, user_type=user_type)
@@ -52,9 +37,10 @@ async def send_schedule(
         await bot.send_message(chat_id=tg_user_id, text=schedule_text, reply_markup=reply_markup)
     await state.update_data({"schedule_name": schedule_name})
 
-    current_main_schedule = await database.get_main_schedule(user.user_id)
-    if subscription and (current_main_schedule is None or schedule_name != current_main_schedule.name):
-        await send_subscription_question(tg_user_id)
+    if subscription:
+        current = await database.get_main_schedule(settings.user_id)
+        if current is None or schedule_name != current.name:
+            await send_subscription_question(tg_user_id)
 
 
 async def schedule_keyboard_helper(

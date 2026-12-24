@@ -6,7 +6,7 @@ with the [Command](https://docs.aiogram.dev/en/dev-3.x/dispatcher/filters/comman
 import logging
 
 from aiogram import Bot, Router, flags, html
-from aiogram.enums import ChatAction
+from aiogram.enums import ChatAction, ChatType
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import BotCommandScopeAllPrivateChats, Message
@@ -16,7 +16,8 @@ from tgbot.constants.commands import bot_commands
 from tgbot.handlers.helpers import send_schedule
 from tgbot.keyboards.inline import create_settings_keyboard, create_start_menu_keyboard
 from tgbot.misc.states import Searching
-from tgbot.services.db_api.db_commands import database
+from tgbot.services.db_api import db_commands as database
+from tgbot.services.db_api.db_models import Settings
 from tgbot.services.schedule.data_classes import UserType
 
 router = Router()
@@ -75,14 +76,11 @@ async def group_search_command(message: Message, state: FSMContext):
 
 
 @router.message(Command("settings"))
-async def settings_command(message: Message):
-    """
-    Handling `settings` command
-    :param message: */settings*
-    """
-    user = await database.get_user(tg_user_id=message.chat.id)
-    settings = await database.ensure_settings(user, message.from_user.language_code)
-    main_schedule = await database.get_main_schedule(user_id=user.user_id)
+async def settings_command(message: Message, settings: Settings):
+    """Show personal settings."""
+    if message.chat.type != ChatType.PRIVATE:
+        return
+    main_schedule = await database.get_main_schedule(settings.user_id)
 
     text = _("📅 <b>Основное расписание:</b>\nㅤㅤ")
     if main_schedule:
@@ -95,24 +93,15 @@ async def settings_command(message: Message):
 
 @router.message(Command("my_schedule"))
 @flags.chat_action(ChatAction.TYPING)
-async def my_schedule_command(message: Message, state: FSMContext):
-    """
-    Handling `my_schedule` command
-    :param message: */my_schedule*
-    :param state:
-    """
-    user = await database.get_user(tg_user_id=message.chat.id)
-    main_schedule = await database.get_main_schedule(user_id=user.user_id)
+async def my_schedule_command(message: Message, state: FSMContext, settings: Settings):
+    """Show the main schedule."""
+    if message.chat.type != ChatType.PRIVATE:
+        return
+    main_schedule = await database.get_main_schedule(settings.user_id)
     if main_schedule:
         user_type = UserType.STUDENT if main_schedule.user_type_is_student else UserType.EDUCATOR
         await state.update_data({"tt_id": main_schedule.timetable_id, "user_type": user_type})
-        await send_schedule(
-            state,
-            subscription=False,
-            tg_user_id=message.from_user.id,
-            tt_id=main_schedule.timetable_id,
-            user_type=user_type,
-        )
+        await send_schedule(state, settings, main_schedule.timetable_id, user_type)
     else:
         await message.answer(
             text=_(

@@ -15,22 +15,16 @@ from tgbot.misc.cb_data import (
     SettingsCallbackFactory,
     SettingsDailySummaryCallbackFactory,
 )
-from tgbot.services.db_api.db_commands import database
+from tgbot.services.db_api import db_commands as database
+from tgbot.services.db_api.db_models import Settings
 
 router = Router()
 
 
 @router.callback_query(SettingsCallbackFactory.filter(F.type == "daily_summary"))
-async def daily_summary_callback(callback: CallbackQuery):
-    """
-    Setting the time for the daily summary, sends a keyboard with parameters for notification
-    :param callback:
-    """
-    user = await database.get_user(tg_user_id=callback.from_user.id)
-    main_schedule = await database.get_main_schedule(user_id=user.user_id)
-
-    if main_schedule:
-        settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
+async def daily_summary_callback(callback: CallbackQuery, settings: Settings):
+    """Show available summary times if a main schedule is set."""
+    if await database.get_main_schedule(settings.user_id):
         await callback.message.edit_text(
             text=_(
                 "⚙️<b> Выберите время для получения\n"
@@ -49,28 +43,21 @@ async def daily_summary_callback(callback: CallbackQuery):
 
 
 @router.callback_query(SettingsDailySummaryCallbackFactory.filter())
-async def settings_daily_summary_callback(callback: CallbackQuery, callback_data: SettingsDailySummaryCallbackFactory):
-    """
-    Handling the time selection button for the daily summary
-    :param callback:
-    :param callback_data:
-    """
+async def settings_daily_summary_callback(
+    callback: CallbackQuery, callback_data: SettingsDailySummaryCallbackFactory, settings: Settings
+):
+    """Save the summary time and show the current settings."""
     if callback_data.choice != "back":
-        settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
         value = datetime.time(int(callback_data.choice)) if callback_data.choice != "disabling" else None
-        await database.update_settings(settings.settings_id, daily_summary=value)
+        settings = await database.update_settings(settings.settings_id, daily_summary=value)
         await callback.answer(text=_("Настройки обновлены ✅"), show_alert=False)
     await callback.message.delete()
-    await settings_command(callback.message)
+    await settings_command(callback.message, settings)
 
 
 @router.callback_query(SettingsCallbackFactory.filter(F.type == "schedule_view"))
-async def settings_view_callback(callback: CallbackQuery):
-    """
-    Handling changes to the default schedule view
-    :param callback:
-    """
-    settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
+async def settings_view_callback(callback: CallbackQuery, settings: Settings):
+    """Toggle the default schedule format."""
     settings = await database.update_settings(
         settings.settings_id, schedule_view_is_picture=not settings.schedule_view_is_picture
     )
@@ -79,12 +66,8 @@ async def settings_view_callback(callback: CallbackQuery):
 
 
 @router.callback_query(SettingsCallbackFactory.filter(F.type == "language"))
-async def settings_language_callback(callback: CallbackQuery):
-    """
-    Handling language changes
-    :param callback:
-    """
-    settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
+async def settings_language_callback(callback: CallbackQuery, settings: Settings):
+    """Switch between Russian and English."""
     await database.update_settings(settings.settings_id, language="en" if settings.language == "ru" else "ru")
     await callback.answer(
         text=_("The language has been successfully changed to 🇬🇧\n" "Messages will now be sent in English"),
@@ -95,14 +78,9 @@ async def settings_language_callback(callback: CallbackQuery):
 
 @router.callback_query(ScheduleSubscriptionCallbackFactory.filter())
 async def schedule_subscription_callback(
-    callback: CallbackQuery, callback_data: ScheduleSubscriptionCallbackFactory, state: FSMContext
+    callback: CallbackQuery, callback_data: ScheduleSubscriptionCallbackFactory, state: FSMContext, settings: Settings
 ):
-    """
-    Handling subscription selection for a schedule
-    :param callback:
-    :param callback_data:
-    :param state:
-    """
+    """Save the selected schedule if the user confirms."""
     if callback_data.answer:
         data = await state.get_data()
         tt_id = data.get("tt_id")
@@ -111,7 +89,7 @@ async def schedule_subscription_callback(
             await delete_message(callback.message)
             return
         await database.set_main_schedule(
-            tg_user_id=callback.from_user.id,
+            user_id=settings.user_id,
             tt_id=int(tt_id),
             user_type=data.get("user_type"),
             schedule_name=data.get("schedule_name"),

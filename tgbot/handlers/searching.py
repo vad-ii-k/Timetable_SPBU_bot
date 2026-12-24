@@ -10,7 +10,8 @@ from tgbot.handlers.helpers import send_schedule
 from tgbot.keyboards.inline import create_educators_keyboard, create_groups_keyboard
 from tgbot.misc.cb_data import TTObjectChoiceCallbackFactory
 from tgbot.misc.states import Searching
-from tgbot.services.db_api.db_commands import database
+from tgbot.services.db_api import db_commands as database
+from tgbot.services.db_api.db_models import Settings
 from tgbot.services.timetable_api.timetable_api import educator_search
 
 router = Router()
@@ -88,21 +89,10 @@ async def getting_choice_for_student(message: Message, state: FSMContext):
 @router.callback_query(TTObjectChoiceCallbackFactory.filter(), Searching.choosing)
 @flags.chat_action(ChatAction.TYPING)
 async def sending_schedule_after_search(
-    callback: CallbackQuery, callback_data: TTObjectChoiceCallbackFactory, state: FSMContext
+    callback: CallbackQuery, callback_data: TTObjectChoiceCallbackFactory, state: FSMContext, settings: Settings
 ):
-    """
-    Sending a schedule for the selected group or teacher after selecting from the suggested list
-    :param callback:
-    :param callback_data:
-    :param state:
-    """
+    """Send the selected group or educator schedule."""
     await callback.message.delete()
     await state.set_state(state=None)
     await state.update_data({"tt_id": callback_data.tt_id, "user_type": callback_data.user_type})
-    await send_schedule(
-        state,
-        subscription=True,
-        tg_user_id=callback.from_user.id,
-        tt_id=callback_data.tt_id,
-        user_type=callback_data.user_type,
-    )
+    await send_schedule(state, settings, callback_data.tt_id, callback_data.user_type, subscription=True)

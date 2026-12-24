@@ -11,7 +11,7 @@ from aiogram.types.error_event import ErrorEvent
 
 from tgbot.config import app_config, bot
 from tgbot.services import broadcaster
-from tgbot.services.db_api.db_commands import database
+from tgbot.services.db_api import db_commands as database
 from tgbot.services.timetable_api.api_request import TimetableApiError
 
 router = Router()

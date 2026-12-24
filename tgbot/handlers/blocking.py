@@ -4,7 +4,7 @@ from aiogram import Router
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import ChatMemberUpdated
 
-from tgbot.services.db_api.db_commands import database
+from tgbot.services.db_api import db_commands as database
 
 router = Router()
 
