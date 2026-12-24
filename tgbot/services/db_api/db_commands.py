@@ -42,9 +42,10 @@ async def set_bot_blocked(tg_user_id: int, blocked: bool = True) -> None:
 
 
 async def get_settings_by_tg_id(tg_user_id: int) -> Settings | None:
-    """Find settings by Telegram ID."""
+    """Resolve the user first, as in GINO, since some Telegram IDs have duplicate rows."""
+    user_id = select(User.user_id).where(User.tg_id == tg_user_id).limit(1).scalar_subquery()
     async with session_factory() as session:
-        return await session.scalar(select(Settings).join(User).where(User.tg_id == tg_user_id).limit(1))
+        return await session.scalar(select(Settings).where(Settings.user_id == user_id).limit(1))
 
 
 async def update_settings(settings_id: int, **values) -> Settings:

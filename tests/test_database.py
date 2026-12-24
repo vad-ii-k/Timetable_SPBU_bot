@@ -6,6 +6,7 @@ from datetime import time
 import pytest
 from aiogram.types import User
 from aiogram.utils.i18n import I18n
+from sqlalchemy import select
 from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -18,7 +19,7 @@ async def test_schedule_subscription(monkeypatch):
     """Keep the original schedule on failure and respect settings and blocking."""
     from tgbot.middlewares.language_18n import LanguageI18nMiddleware
     from tgbot.services.db_api import db_commands as db, db_statistics
-    from tgbot.services.db_api.db_models import engine
+    from tgbot.services.db_api.db_models import Settings, User as DbUser, engine
 
     assert engine.url.database == "timetable_test"
     async with engine.connect() as connection:
@@ -51,3 +52,14 @@ async def test_schedule_subscription(monkeypatch):
         await db.update_settings(settings.settings_id, daily_summary=None)
         assert subscriber not in await db.get_users_with_sign_to_summary(time(8))
         assert any(row.schedule_name == "M-23" for row in await db_statistics.get_full_statistics())
+
+        # A duplicate with settings must not hide a missing row for the original user.
+        async with sessions.begin() as session:
+            duplicate = DbUser(tg_id=person.id, full_name="Duplicate")
+            session.add(duplicate)
+            await session.flush()
+            ids = list(await session.scalars(select(DbUser.user_id).where(DbUser.tg_id == person.id)))
+            await session.delete(settings)
+            session.add(Settings(user_id=ids[1], language="en"))
+        assert await db.get_settings_by_tg_id(person.id) is None
+        assert (await db.get_or_create_settings(person)).user_id == ids[0]
