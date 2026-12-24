@@ -24,7 +24,7 @@ from tgbot.middlewares.action import ActionMiddleware
 from tgbot.middlewares.language_18n import LanguageI18nMiddleware
 from tgbot.middlewares.throttling import ThrottlingMiddleware
 from tgbot.services import broadcaster
-from tgbot.services.db_api.db_models import connect_to_db
+from tgbot.services.db_api.db_models import engine
 from tgbot.services.initial_filling_of_groups import adding_groups_to_db
 from tgbot.services.notifications import start_scheduler
 
@@ -58,13 +58,13 @@ async def main():
         level=logging.INFO,
         format="%(filename)s:%(lineno)d #%(levelname)-8s [%(asctime)s] - %(name)s - %(message)s",
     )
-    logging.getLogger("gino").setLevel(logging.WARNING)
     logging.getLogger("aiohttp").setLevel(logging.WARNING)
     logging.getLogger("apscheduler.executors").setLevel(logging.WARNING)
     logging.getLogger("weasyprint.progress").setLevel(logging.WARNING)
     logger.info("Starting bot...")
 
-    await connect_to_db()
+    async with engine.connect():
+        logger.info("Connected to PostgreSQL")
     if not app_config.database.are_groups_collected:
         asyncio.create_task(adding_groups_to_db())
 
@@ -78,6 +78,7 @@ async def main():
     )
     storage = RedisStorage(redis)
     dispatcher = Dispatcher(storage=storage)
+    dispatcher.shutdown.register(engine.dispose)
 
     for router in [
         errors_router,

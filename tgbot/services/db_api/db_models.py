@@ -1,68 +1,68 @@
-""" Database Model definition """
+"""PostgreSQL models shared by the bot and Alembic."""
 
-from gino import Gino
-from sqlalchemy import BigInteger, Boolean, Column, Date, ForeignKey, Index, Integer, Sequence, String, Time, func
-from sqlalchemy.dialects import registry
+from datetime import date, time
+
+from sqlalchemy import BigInteger, ForeignKey, Index, Sequence, String, false, func
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from tgbot.config import app_config
 
-# setuptools>=82 убрал pkg_resources; SQLAlchemy 1.3 (GINO) иначе не находит диалект
-registry.register("postgresql.asyncpg", "gino.dialects.asyncpg", "AsyncpgDialect")
-
-db_gino = Gino()
+engine = create_async_engine(app_config.database.connection_url, pool_pre_ping=True)
+session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
 
-class User(db_gino.Model):
-    """User"""
+class Base(DeclarativeBase):
+    """Database schema managed by Alembic."""
+
+
+class User(Base):
+    """Telegram user."""
 
     __tablename__ = "user"
 
-    user_id = Column(Integer, Sequence("user_id_seq"), primary_key=True)
-    tg_id = Column(BigInteger, nullable=False)
-    full_name = Column(String(100), nullable=False)
-    username = Column(String(50), nullable=True)
-    start_date = Column(Date, default=func.current_date())
-    is_bot_blocked = Column(Boolean, nullable=False, default=False)
+    user_id: Mapped[int] = mapped_column(Sequence("user_id_seq"), primary_key=True)
+    tg_id: Mapped[int] = mapped_column(BigInteger)
+    full_name: Mapped[str] = mapped_column(String(100))
+    username: Mapped[str | None] = mapped_column(String(50))
+    start_date: Mapped[date] = mapped_column(server_default=func.current_date())
+    is_bot_blocked: Mapped[bool] = mapped_column(server_default=false())
 
 
-class Settings(db_gino.Model):
-    """User settings"""
+class Settings(Base):
+    """User settings."""
 
     __tablename__ = "settings"
 
-    settings_id = Column(Integer, Sequence("settings_id_seq"), primary_key=True)
-    user_id = Column(None, ForeignKey("user.user_id"), nullable=False)
-    daily_summary = Column(Time, nullable=True)
-    notification_of_lesson = Column(Time, nullable=True)
-    schedule_view_is_picture = Column(Boolean, default=False)
-    language = Column(String(2), nullable=False)
+    settings_id: Mapped[int] = mapped_column(Sequence("settings_id_seq"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.user_id"))
+    daily_summary: Mapped[time | None]
+    notification_of_lesson: Mapped[time | None]
+    schedule_view_is_picture: Mapped[bool] = mapped_column(server_default=false())
+    language: Mapped[str] = mapped_column(String(2))
 
 
-class Group(db_gino.Model):
-    """Group"""
+class Group(Base):
+    """Student group in the timetable directory."""
 
     __tablename__ = "group"
+    __table_args__ = (Index("group_idx_name", "name"),)
 
-    group_id = Column(Integer, Sequence("group_id_seq"), primary_key=True)
-    tt_id = Column(Integer, nullable=False)
-    name = Column(String(150), nullable=False)
-
-    _idx1 = Index("group_idx_name", "name")
+    group_id: Mapped[int] = mapped_column(Sequence("group_id_seq"), primary_key=True)
+    tt_id: Mapped[int]
+    name: Mapped[str] = mapped_column(String(150))
 
 
-class MainScheduleInfo(db_gino.Model):
-    """Information about main schedule of user"""
+class MainScheduleInfo(Base):
+    """The user's main schedule."""
 
     __tablename__ = "main_schedule_info"
+    __table_args__ = (Index("main_schedule_info_idx_user_id", "user_id", unique=True),)
 
-    user_id = Column(None, ForeignKey("user.user_id"), nullable=False)
-    timetable_id = Column(Integer, nullable=False)
-    user_type_is_student = Column(Boolean, nullable=False)
-    name = Column(String(150), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.user_id"))
+    timetable_id: Mapped[int]
+    user_type_is_student: Mapped[bool]
+    name: Mapped[str] = mapped_column(String(150))
 
-    _idx1 = Index("main_schedule_info_idx_user_id", "user_id", unique=True)
-
-
-async def connect_to_db() -> None:
-    """Connecting to database"""
-    await db_gino.set_bind(app_config.database.connection_url)
+    # The existing table identifies rows by a unique index, without a primary key.
+    __mapper_args__ = {"primary_key": [user_id]}

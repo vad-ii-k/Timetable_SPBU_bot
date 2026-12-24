@@ -9,9 +9,9 @@ from datetime import date, time
 class UserStatistics:
     """Dataclass for user statistics"""
 
-    username: str
+    username: str | None
     start_date: date
-    is_student: bool
+    is_student: bool | None
     schedule_name: str | None
     daily_summary: time | None
     schedule_view_is_picture: bool

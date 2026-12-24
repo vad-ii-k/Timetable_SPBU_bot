@@ -1,4 +1,4 @@
-""" Handling related to settings """
+"""Handling related to settings"""
 
 import datetime
 
@@ -55,10 +55,10 @@ async def settings_daily_summary_callback(callback: CallbackQuery, callback_data
     :param callback:
     :param callback_data:
     """
-    settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
     if callback_data.choice != "back":
+        settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
         value = datetime.time(int(callback_data.choice)) if callback_data.choice != "disabling" else None
-        await settings.update(daily_summary=value).apply()
+        await database.update_settings(settings.settings_id, daily_summary=value)
         await callback.answer(text=_("Настройки обновлены ✅"), show_alert=False)
     await callback.message.delete()
     await settings_command(callback.message)
@@ -71,7 +71,9 @@ async def settings_view_callback(callback: CallbackQuery):
     :param callback:
     """
     settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
-    await settings.update(schedule_view_is_picture=not settings.schedule_view_is_picture).apply()
+    settings = await database.update_settings(
+        settings.settings_id, schedule_view_is_picture=not settings.schedule_view_is_picture
+    )
     await callback.message.edit_reply_markup(reply_markup=await create_settings_keyboard(settings))
     await callback.answer(text=_("Настройки обновлены ✅"), show_alert=False)
 
@@ -83,7 +85,7 @@ async def settings_language_callback(callback: CallbackQuery):
     :param callback:
     """
     settings = await database.get_settings_by_tg_id(tg_user_id=callback.from_user.id)
-    await settings.update(language="en" if settings.language == "ru" else "ru").apply()
+    await database.update_settings(settings.settings_id, language="en" if settings.language == "ru" else "ru")
     await callback.answer(
         text=_("The language has been successfully changed to 🇬🇧\n" "Messages will now be sent in English"),
         show_alert=True,

@@ -11,6 +11,7 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramNetworkError
 from aiogram.methods.base import TelegramMethod, TelegramType
 from environs import Env
+from sqlalchemy import URL
 
 logger = logging.getLogger(__name__)
 
@@ -63,13 +64,16 @@ class DbConfig:
     """
 
     @property
-    def connection_url(self) -> str:
-        """
-        Postgresql db url
-        :return: url for connecting to the database
-        """
-        pg_url = f"postgresql://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
-        return pg_url
+    def connection_url(self) -> URL:
+        """PostgreSQL connection parameters for the bot and Alembic."""
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.user,
+            password=self.password,
+            host=self.host,
+            port=self.port,
+            database=self.database,
+        )
 
 
 @dataclass(slots=True, frozen=True)

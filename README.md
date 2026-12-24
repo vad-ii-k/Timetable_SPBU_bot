@@ -86,9 +86,7 @@ the [LICENSE](https://github.com/vad-ii-k/Timetable_SPBU_bot/blob/master/LICENSE
     <a href="https://github.com/sqlalchemy" target="_blank">
         <img alt="SQLAlchemy logo" align="left" src="https://www.sqlalchemy.org/img/sqla_logo.png" height="35px">
     </a>
-    <a href="https://github.com/psycopg/psycopg2" target="_blank">
-        <img alt="Psycopg2 logo" align="left" src="https://avatars.githubusercontent.com/u/2947270?s=200&v=4" height="35px">
-    </a>
+    <a href="https://github.com/MagicStack/asyncpg">asyncpg</a>
     <a href="https://github.com/python-babel/babel" target="_blank">
         <img alt="Babel logo" align="left" src="https://avatars.githubusercontent.com/u/14215782?s=200&v=4" height="35px">
     </a>
