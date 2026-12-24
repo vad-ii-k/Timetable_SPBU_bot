@@ -1,6 +1,10 @@
 @import "../utils.scss";
 
 .subject {
+    & + & {
+        margin-top: 40px;
+    }
+
     &__header {
         margin: 0 0 24px;
 
@@ -22,11 +26,5 @@
                 color: $black-50;
             }
         }
-    }
-
-    &__annotations-container {
-        display: flex;
-        flex-direction: column;
-        gap: 24px;
     }
 }

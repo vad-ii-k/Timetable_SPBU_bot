@@ -9,8 +9,6 @@
 ## Learned Workspace Facts
 
 - Aiogram Telegram bot for SPbU timetable; Poetry + Python 3.12; Docker Compose with Postgres and Redis (`network_mode: host`, `TZ: Europe/Moscow`).
-- Schedule images are rendered via Playwright Chromium screenshots of compiled HTML under `data/compiled_html_pages`.
-- Schedule fonts live in `data/styles/fonts` (Montserrat, SourceSansPro) and are copied into compiled styles during the Docker multi-stage build.
+- Schedule images use Jinja templates, WeasyPrint, PDFium and Pillow. The Docker build compiles SCSS and copies fonts to `data/compiled_html_pages/styles`. Render one image at a time off the event loop.
 - Production deploy path is `/var/www/Timetable_SPBU_bot/Timetable_SPBU_bot_2`; Compose service is `timetable-tgbot`.
-- Production host is memory-constrained (~3 GiB RAM, no swap); Chromium/Playwright needs adequate `/dev/shm` (`shm_size` in Compose).
 - Inline keyboards for study-program navigation can hit Telegram’s `reply markup is too long` limit.

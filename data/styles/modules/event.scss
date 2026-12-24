@@ -1,11 +1,17 @@
 @import "../utils.scss";
 
 .event {
-    display: flex;
-    gap: 16px;
+    position: relative;
+
+    & + & {
+        margin-top: 32px;
+    }
 
     &__time {
         @include heading-2;
+        position: absolute;
+        top: 0;
+        left: 0;
         color: $primary;
         white-space: nowrap;
 
@@ -15,9 +21,8 @@
     }
 
     &__subjects-container {
-        display: flex;
-        flex-direction: column;
-        gap: 40px;
+        margin-left: 98px;
+        min-height: 78px;
         padding: 0 0 0 16px;
         border-left: 3px solid $black;
 

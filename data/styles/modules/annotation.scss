@@ -1,6 +1,10 @@
 @import "../utils.scss";
 
 .annotation {
+    & + & {
+        margin-top: 24px;
+    }
+
     &__location {
         @include paragraph;
         margin: 0 0 8px;

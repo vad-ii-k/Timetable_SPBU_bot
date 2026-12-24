@@ -7,7 +7,6 @@ x-common: &common
 services:
     timetable-tgbot:
         <<: *common
-        shm_size: 512mb
         build:
             context: .
             dockerfile: dockerfile

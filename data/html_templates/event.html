@@ -8,7 +8,7 @@
     </time>
     <ul class="event__subjects-container {{ " event__subjects-container--inactive
     " * are_all_events_canceled }}">
-    {%- for (name, event_format, is_canceled), subjects in events | events_group_by('event_info') %}
+    {%- for (name, event_format, is_canceled), subjects in events | events_group_by('name', 'event_format', 'is_canceled') %}
     <li class="subject">
         <header class="subject__header">
             <h2 class="subject__header__name {{ " subject__header__name--inactive" * is_canceled }}">
@@ -22,7 +22,7 @@
             {%- for subject in subjects %}
             <li class="annotation">
                 <p class="annotation__location">
-                    {% if general_location %} каб.{% endif %} {{ subject.location | replace(';', '<br>') }}
+                    {% if general_location %} каб.{% endif %} {{ subject.location.split(';') | join('<br>' | safe) }}
                 </p>
                 <p class="annotation__teacher">{{ subject.contingent }}</p>
             </li>

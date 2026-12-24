@@ -18,9 +18,7 @@ RUN curl -sSL https://install.python-poetry.org | python3 - \
     && python -m venv /venv
 
 COPY poetry.lock pyproject.toml ./
-RUN poetry install --no-interaction --no-ansi --no-root --without=dev
-
-RUN playwright install --with-deps chromium
+RUN POETRY_REQUESTS_MAX_RETRIES=3 poetry install --no-interaction --no-ansi --no-root --without=dev
 
 COPY tgbot/locales/ tgbot/locales/
 RUN poetry run pybabel compile -d tgbot/locales -D messages

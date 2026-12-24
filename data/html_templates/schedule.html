@@ -1,0 +1,15 @@
+{% import 'schedule_header.html' as sh %}
+{% import 'events_day.html' as ed %}
+{% import 'empty_day.html' as empty %}
+{% include 'header.html' %}
+{{ sh.schedule_header(schedule.group_name, schedule.name, schedule.from_date, schedule.to_date) }}
+<main class="content" style="grid-template-columns: repeat({{ 1 if day else 2 }}, 1fr)">
+    {% for date in dates %}
+        {% if date in events %}
+            {{ ed.events_day(events[date]) }}
+        {% else %}
+            {{ empty.empty_day(date) }}
+        {% endif %}
+    {% endfor %}
+</main>
+{% include 'footer.html' %}

@@ -47,6 +47,18 @@
 + English language support
 ```
 
+## Schedule images
+
+Docker compiles the SCSS and copies the fonts. For local rendering and tests, install
+[WeasyPrint’s system dependencies](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
+and run these commands from the repository root.
+
+```sh
+npx sass data/styles/index.scss data/compiled_html_pages/styles/index.css
+cp -R data/styles/fonts data/compiled_html_pages/styles/
+poetry run python -m pytest
+```
+
 ## Author
 
 * **Sazanov Vadim** — [@vad_ii_k](https://t.me/vad_ii_k)
@@ -92,9 +104,7 @@ the [LICENSE](https://github.com/vad-ii-k/Timetable_SPBU_bot/blob/master/LICENSE
     <a href="https://github.com/pallets/jinja" target="_blank">
         <img alt="Jinja logo" align="left" src="https://jinja.palletsprojects.com/en/3.1.x/_images/jinja-logo.png" height="35px">
     </a>
-    <a href="https://github.com/pyppeteer/pyppeteer" target="_blank">
-        <img alt="Pyppeteer logo" align="left" src="https://avatars.githubusercontent.com/u/60474196?s=200&v=4" height="35px">
-    </a>
+    <a href="https://weasyprint.org/">WeasyPrint</a>
     <a href="https://github.com/pdoc3/pdoc" target="_blank">
         <img alt="Pdoc logo" align="left" src="https://avatars.githubusercontent.com/u/46306955?s=200&v=4" height="35px">
     </a>
