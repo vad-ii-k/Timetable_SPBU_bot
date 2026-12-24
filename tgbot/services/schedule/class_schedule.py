@@ -92,9 +92,9 @@ class EventsDay(BaseModel, Generic[TypeOfStudyEvents]):
         :param values:
         :return:
         """
-        locations_without_office = list(map(lambda e: e.location.rsplit(",", maxsplit=1)[0], values.events))
-        if locations_without_office.count(locations_without_office[0]) == len(locations_without_office):
-            values.general_location = locations_without_office[0]
+        locations = {event.location.rsplit(",", 1)[0] for event in values.events}
+        if len(locations) == 1:
+            values.general_location = locations.pop()
             for value in values.events:
                 if value.location.rfind(",") != -1:
                     value.location = value.location.rsplit(",", maxsplit=1)[1].strip(" ")
@@ -140,6 +140,11 @@ class Schedule(BaseModel, ABC):
     tt_url: str
     from_date: date
     to_date: date
+
+    @field_validator("events_days", check_fields=False)
+    def skip_empty_days(cls, days):
+        """Treat explicit empty days like days omitted by the timetable API."""
+        return [day for day in days if day.events]
 
     @property
     def header_week(self) -> str:

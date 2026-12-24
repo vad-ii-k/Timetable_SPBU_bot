@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from tgbot.services.image_converter import get_rendered_image
-from tgbot.services.schedule.class_schedule import GroupSchedule
+from tgbot.services.schedule.class_schedule import EducatorSchedule, GroupSchedule
 
 MONDAY = date(2026, 12, 21)
 
@@ -60,6 +60,23 @@ async def test_week_and_single_days():
     with Image.open(BytesIO(empty.data)) as free, Image.open(BytesIO(busy.data)) as occupied:
         assert free.height == 684 < occupied.height
     assert len(schedule.events_days) == 1
+
+
+@pytest.mark.asyncio
+async def test_empty_educator_day():
+    """The API may return a day with no lessons instead of omitting it."""
+    schedule = EducatorSchedule(
+        tt_url="https://example.org",
+        from_date=MONDAY,
+        to_date=MONDAY + timedelta(days=6),
+        EducatorMasterId=1,
+        EducatorLongDisplayText="Преподаватель А. В.",
+        EducatorEventsDays=[{"Day": f"{MONDAY}T00:00", "DayStudyEvents": []}],
+    )
+    assert schedule.events_days == []
+    photo = await get_rendered_image(schedule, MONDAY)
+    with Image.open(BytesIO(photo.data)) as image:
+        assert image.size == (1408, 684)
 
 
 @pytest.mark.asyncio
