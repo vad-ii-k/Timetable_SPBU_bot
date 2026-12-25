@@ -1,4 +1,4 @@
-""" Middlewares """
+"""Middlewares"""
 
 import asyncio
 import logging
@@ -8,7 +8,7 @@ from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware
 from aiogram.dispatcher.flags import get_flag
-from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message, TelegramObject
 from aiogram.utils.chat_action import ChatActionSender
 from aiogram.utils.i18n import gettext as _
@@ -70,13 +70,11 @@ class ActionMiddleware(BaseMiddleware):
         if not action:
             return await handler(event, data)
         message = event.message if isinstance(event, CallbackQuery) else event
-        # Forbidden только на chat action; NetworkError хендлера не глотать
-        with suppress(TelegramForbiddenError):
-            async with SafeChatActionSender(bot=bot, action=action, chat_id=message.chat.id):
-                try:
-                    return await asyncio.wait_for(handler(event, data), timeout=110)
-                except asyncio.TimeoutError:
-                    logger.warning("Хендлер дольше 110 с chat_id=%s", message.chat.id)
-                    if isinstance(event, CallbackQuery):
-                        await delete_message(message)
-                    return await message.answer(_("⚠ Превышено время ожидания ответа :(\n" "🔄 Попробуйте снова❕"))
+        async with SafeChatActionSender(bot=bot, action=action, chat_id=message.chat.id):
+            try:
+                return await asyncio.wait_for(handler(event, data), timeout=110)
+            except asyncio.TimeoutError:
+                logger.warning("Хендлер дольше 110 с chat_id=%s", message.chat.id)
+                if isinstance(event, CallbackQuery):
+                    await delete_message(message)
+                return await message.answer(_("⚠ Превышено время ожидания ответа :(\n🔄 Попробуйте снова❕"))

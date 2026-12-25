@@ -1,7 +1,7 @@
-""" This module contains the code for handling chat member updates """
+"""This module contains the code for handling chat member updates"""
 
 from aiogram import Router
-from aiogram.enums import ChatMemberStatus
+from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.types import ChatMemberUpdated
 
 from tgbot.services.db_api import db_commands as database
@@ -17,7 +17,8 @@ async def my_chat_member_handler(update: ChatMemberUpdated):
     :param update:
     :return:
     """
-    if update.new_chat_member.status == ChatMemberStatus.KICKED:
-        await database.set_bot_blocked(update.from_user.id, True)
-    elif update.new_chat_member.status == ChatMemberStatus.MEMBER:
-        await database.set_bot_blocked(update.from_user.id, False)
+    if update.chat.type != ChatType.PRIVATE:
+        return
+    status = update.new_chat_member.status
+    if status in (ChatMemberStatus.KICKED, ChatMemberStatus.MEMBER):
+        await database.set_bot_blocked(update.chat.id, status == ChatMemberStatus.KICKED)

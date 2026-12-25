@@ -11,7 +11,6 @@ from aiogram.types.error_event import ErrorEvent
 
 from tgbot.config import app_config, bot
 from tgbot.services import broadcaster
-from tgbot.services.db_api import db_commands as database
 from tgbot.services.timetable_api.api_request import TimetableApiError
 
 router = Router()
@@ -48,10 +47,7 @@ async def errors_handler(exception: ErrorEvent):
     err = exception.exception
 
     if isinstance(err, TelegramForbiddenError):
-        logger.warning("Пользователь заблокировал бота, пропускаем: %s", err)
-        tg_user = update.event_from_user
-        if tg_user is not None:
-            await database.set_bot_blocked(tg_user.id)
+        await broadcaster.handle_forbidden(err)
         return
 
     if isinstance(err, TelegramNetworkError):

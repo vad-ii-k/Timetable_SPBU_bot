@@ -1,4 +1,4 @@
-""" Module for working with notifications """
+"""Module for working with notifications"""
 
 import logging
 from datetime import datetime, time
@@ -7,6 +7,7 @@ from aiogram.exceptions import TelegramForbiddenError, TelegramNetworkError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from tgbot.config import bot
+from tgbot.services.broadcaster import handle_forbidden
 from tgbot.services.db_api import db_commands as database
 from tgbot.services.schedule.data_classes import UserType
 from tgbot.services.schedule.getting_shedule import get_image_day_schedule, get_text_day_schedule
@@ -45,9 +46,8 @@ async def job_send_daily_summary():
     for tg_id, user_type, tt_id in user_with_main_schedule:
         try:
             await send_daily_summary(tg_id, user_type, tt_id, day_counter)
-        except TelegramForbiddenError:
-            logger.warning("Сводка: пользователь %s заблокировал бота", tg_id)
-            await database.set_bot_blocked(tg_id)
+        except TelegramForbiddenError as err:
+            await handle_forbidden(err)
         except (TelegramNetworkError, TimetableApiError) as err:
             logger.warning("Сводка пользователю %s не отправлена: %s", tg_id, err)
         except Exception:
