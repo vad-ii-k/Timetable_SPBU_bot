@@ -6,7 +6,7 @@ from datetime import time
 import pytest
 from aiogram.types import User
 from aiogram.utils.i18n import I18n
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -14,8 +14,9 @@ from tgbot.services.schedule.data_classes import UserType
 
 
 @pytest.mark.skipif(os.getenv("DB_NAME") != "timetable_test", reason="requires a dedicated PostgreSQL database")
-@pytest.mark.asyncio
-async def test_schedule_subscription(monkeypatch):
+@pytest.mark.asyncio(loop_scope="module")
+@pytest.mark.parametrize("legacy_schema", [False, True], ids=["alembic", "legacy"])
+async def test_schedule_subscription(monkeypatch, legacy_schema):
     """Keep the original schedule on failure and respect settings and blocking."""
     from tgbot.middlewares.language_18n import LanguageI18nMiddleware
     from tgbot.services.db_api import db_commands as db, db_statistics
@@ -24,6 +25,15 @@ async def test_schedule_subscription(monkeypatch):
     assert engine.url.database == "timetable_test"
     async with engine.connect() as connection:
         await connection.begin()
+        if legacy_schema:
+            # The original tables predate Alembic. These changes roll back with the test.
+            await connection.exec_driver_sql(
+                'ALTER TABLE "user" ALTER start_date DROP DEFAULT, ALTER start_date DROP NOT NULL'
+            )
+            await connection.exec_driver_sql(
+                "ALTER TABLE settings ALTER schedule_view_is_picture DROP DEFAULT, "
+                "ALTER schedule_view_is_picture DROP NOT NULL"
+            )
         sessions = async_sessionmaker(connection, expire_on_commit=False, join_transaction_mode="create_savepoint")
         monkeypatch.setattr(db, "session_factory", sessions)
         monkeypatch.setattr(db_statistics, "session_factory", sessions)
@@ -33,6 +43,9 @@ async def test_schedule_subscription(monkeypatch):
         data = {"event_from_user": person}
         assert await middleware.get_locale(person, data) == "ru"
         settings = data["settings"]
+        start_date = await connection.scalar(select(DbUser.start_date).where(DbUser.user_id == settings.user_id))
+        assert start_date == await connection.scalar(select(func.current_date()))
+        assert settings.schedule_view_is_picture is False
         assert (await db.get_or_create_settings(person)).settings_id == settings.settings_id
         saved = await db.update_settings(settings.settings_id, daily_summary=time(8), schedule_view_is_picture=True)
         assert saved.schedule_view_is_picture
@@ -62,4 +75,6 @@ async def test_schedule_subscription(monkeypatch):
             await session.delete(settings)
             session.add(Settings(user_id=ids[1], language="en"))
         assert await db.get_settings_by_tg_id(person.id) is None
-        assert (await db.get_or_create_settings(person)).user_id == ids[0]
+        restored = await db.get_or_create_settings(person)
+        assert restored.user_id == ids[0]
+        assert restored.schedule_view_is_picture is False

@@ -25,7 +25,7 @@ class User(Base):
     tg_id: Mapped[int] = mapped_column(BigInteger)
     full_name: Mapped[str] = mapped_column(String(100))
     username: Mapped[str | None] = mapped_column(String(50))
-    start_date: Mapped[date] = mapped_column(server_default=func.current_date())
+    start_date: Mapped[date] = mapped_column(default=func.current_date(), server_default=func.current_date())
     is_bot_blocked: Mapped[bool] = mapped_column(server_default=false())
 
 
@@ -38,7 +38,7 @@ class Settings(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("user.user_id"))
     daily_summary: Mapped[time | None]
     notification_of_lesson: Mapped[time | None]
-    schedule_view_is_picture: Mapped[bool] = mapped_column(server_default=false())
+    schedule_view_is_picture: Mapped[bool] = mapped_column(default=False, server_default=false())
     language: Mapped[str] = mapped_column(String(2))
 
 
