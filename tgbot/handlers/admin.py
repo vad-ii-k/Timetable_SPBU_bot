@@ -2,8 +2,9 @@
 Handling admin commands
 """
 
-from aiogram import Router
-from aiogram.filters import Command
+from aiogram import F, Router
+from aiogram.enums import ChatType
+from aiogram.filters import Command, CommandObject
 from aiogram.types import FSInputFile, Message
 
 from tgbot.config import bot
@@ -13,18 +14,20 @@ from tgbot.services.db_api import db_statistics
 from tgbot.services.statistics import writing_statistics_to_csv
 
 admin_router = Router()
-admin_router.message.filter(AdminFilter())
+admin_router.message.filter(F.chat.type == ChatType.PRIVATE, AdminFilter())
 
 
 @admin_router.message(Command("broadcast"))
-async def broadcast_news(message: Message):
+async def broadcast_news(message: Message, command: CommandObject):
     """
     Command for sending out news to all users, available only to admins
     :param message: */broadcast news*
     """
+    if not command.args:
+        await message.answer("Использование: /broadcast текст рассылки")
+        return
     tg_ids = await db_statistics.get_tg_ids_of_users()
-    news = message.text.split(" ", maxsplit=1)[1]
-    await broadcast(bot, users_ids=tg_ids, text=news, disable_notification=True)
+    await broadcast(bot, users_ids=tg_ids, text=command.args, disable_notification=True)
 
 
 @admin_router.message(Command("statistics"))

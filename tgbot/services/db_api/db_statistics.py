@@ -7,9 +7,10 @@ from tgbot.services.statistics import UserStatistics
 
 
 async def get_tg_ids_of_users() -> list[int]:
-    """Get Telegram IDs of all bot users."""
+    """Send news once per unblocked Telegram account."""
+    statement = select(User.tg_id).where(User.is_bot_blocked.is_(False)).distinct()
     async with session_factory() as session:
-        return list(await session.scalars(select(User.tg_id)))
+        return list(await session.scalars(statement))
 
 
 async def get_number_of_users() -> int:

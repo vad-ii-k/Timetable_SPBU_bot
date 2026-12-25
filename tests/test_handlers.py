@@ -66,6 +66,22 @@ async def test_blocking_only_affects_private_recipient(monkeypatch):
         blocked.assert_awaited_with(9, expected)
 
 
+async def test_admin_commands_are_private(monkeypatch):
+    from tgbot.filters import admin
+    from tgbot.handlers.admin import admin_router
+
+    monkeypatch.setattr(admin, "app_config", SimpleNamespace(tg_bot=SimpleNamespace(admin_ids=[42])))
+    for chat_type in ("group", "supergroup", "private"):
+        message = Message(
+            message_id=1,
+            date=1,
+            chat={"id": 42, "type": chat_type},
+            from_user={"id": 42, "first_name": "Admin", "is_bot": False},
+        )
+        allowed, _ = await admin_router.message.check_root_filters(message)
+        assert allowed == (chat_type == "private")
+
+
 async def test_quiet_broadcast_retry():
     from tgbot.services import broadcaster
 

@@ -61,6 +61,7 @@ async def test_schedule_subscription(monkeypatch, legacy_schema):
         assert subscriber in await db.get_users_with_sign_to_summary(time(8))
         await db.set_bot_blocked(person.id)
         assert subscriber not in await db.get_users_with_sign_to_summary(time(8))
+        assert person.id not in await db_statistics.get_tg_ids_of_users()
         await db.set_bot_blocked(person.id, False)
         await db.update_settings(settings.settings_id, daily_summary=None)
         assert subscriber not in await db.get_users_with_sign_to_summary(time(8))
@@ -74,6 +75,7 @@ async def test_schedule_subscription(monkeypatch, legacy_schema):
             ids = list(await session.scalars(select(DbUser.user_id).where(DbUser.tg_id == person.id)))
             await session.delete(settings)
             session.add(Settings(user_id=ids[1], language="en"))
+        assert (await db_statistics.get_tg_ids_of_users()).count(person.id) == 1
         assert await db.get_settings_by_tg_id(person.id) is None
         restored = await db.get_or_create_settings(person)
         assert restored.user_id == ids[0]
