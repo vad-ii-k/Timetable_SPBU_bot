@@ -1,20 +1,31 @@
-""" Handling the selection of a group or teacher from the suggested list """
+"""Handling the selection of a group or teacher from the suggested list"""
 
-from aiogram import Router, flags, html
-from aiogram.enums import ChatAction
+import asyncio
+import json
+
+from aiogram import F, Router, flags, html
+from aiogram.enums import ChatAction, ChatType
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.i18n import gettext as _
+from redis.asyncio import Redis
 
-from tgbot.handlers.helpers import send_schedule
-from tgbot.keyboards.inline import create_educators_keyboard, create_groups_keyboard
-from tgbot.misc.cb_data import TTObjectChoiceCallbackFactory
+from tgbot.config import bot
+from tgbot.handlers.helpers import answer_callback_quietly, delete_message, send_schedule
+from tgbot.keyboards.inline import (
+    create_educators_keyboard,
+    create_groups_keyboard,
+    create_schedule_subscription_keyboard,
+)
+from tgbot.misc.cb_data import ScheduleSubscriptionCallbackFactory, TTObjectChoiceCallbackFactory
 from tgbot.misc.states import Searching
 from tgbot.services.db_api import db_commands as database
 from tgbot.services.db_api.db_models import Settings
+from tgbot.services.schedule.data_classes import UserType
 from tgbot.services.timetable_api.timetable_api import educator_search
 
 router = Router()
+SUBSCRIPTION_TTL = 60
 
 
 @router.message(Searching.getting_educator_choice)
@@ -89,10 +100,66 @@ async def getting_choice_for_student(message: Message, state: FSMContext):
 @router.callback_query(TTObjectChoiceCallbackFactory.filter(), Searching.choosing)
 @flags.chat_action(ChatAction.TYPING)
 async def sending_schedule_after_search(
-    callback: CallbackQuery, callback_data: TTObjectChoiceCallbackFactory, state: FSMContext, settings: Settings
+    callback: CallbackQuery,
+    callback_data: TTObjectChoiceCallbackFactory,
+    state: FSMContext,
+    settings: Settings,
+    redis: Redis,
 ):
     """Send the selected group or educator schedule."""
     await callback.message.delete()
     await state.set_state(state=None)
-    await state.update_data({"tt_id": callback_data.tt_id, "user_type": callback_data.user_type})
-    await send_schedule(state, settings, callback_data.tt_id, callback_data.user_type, subscription=True)
+    tg_user_id = callback.from_user.id
+    tt_id, user_type = callback_data.tt_id, callback_data.user_type
+    name = await send_schedule(tg_user_id, settings, tt_id, user_type)
+    current = await database.get_main_schedule(settings.user_id)
+    is_student = user_type == UserType.STUDENT
+    if current is None or current.timetable_id != tt_id or current.user_type_is_student != is_student:
+        await send_subscription_question(redis, tg_user_id, tt_id, user_type, name)
+
+
+def _subscription_key(user_id: int, message_id: int) -> str:
+    return f"subscription:{user_id}:{message_id}"
+
+
+async def send_subscription_question(
+    redis: Redis, tg_user_id: int, tt_id: int, user_type: UserType, schedule_name: str
+) -> None:
+    """Bind the offer to its private message, independently of the current search."""
+    question = await bot.send_message(
+        chat_id=tg_user_id,
+        text=_(
+            "ℹ️ Для быстрого доступа 💨 к расписанию командой /my_schedule "
+            "и возможности настроить уведомления 🔔 о предстоящих занятиях необходимо подписаться на расписание\n"
+            "⚙️ Хотите сделать это расписание своим основным?"
+        ),
+        reply_markup=await create_schedule_subscription_keyboard(),
+    )
+    offer = {"tt_id": tt_id, "user_type": user_type, "schedule_name": schedule_name}
+    await redis.set(_subscription_key(tg_user_id, question.message_id), json.dumps(offer), ex=SUBSCRIPTION_TTL)
+    asyncio.create_task(delete_message(question, SUBSCRIPTION_TTL))
+
+
+@router.callback_query(F.message.chat.type == ChatType.PRIVATE, ScheduleSubscriptionCallbackFactory.filter())
+async def schedule_subscription_callback(
+    callback: CallbackQuery, callback_data: ScheduleSubscriptionCallbackFactory, redis: Redis, settings: Settings
+):
+    """Save the selected schedule if the user confirms."""
+    offer = await redis.getdel(_subscription_key(callback.from_user.id, callback.message.message_id))
+    if not callback_data.answer:
+        await callback.answer(text=_("Вы отказались от подписки! ❌"), show_alert=False)
+    elif offer is None:
+        await callback.answer(_("⚠️ Сначала выберите расписание"), show_alert=True)
+    else:
+        await database.set_main_schedule(user_id=settings.user_id, **json.loads(offer))
+        await answer_callback_quietly(callback, cache_time=0)
+        instruction = await callback.message.answer(
+            _(
+                "Вы подписались на расписание! ✅\n"
+                "Воспользуйтесь командой:\n"
+                "— /my_schedule для просмотра своего основного расписания\n"
+                "— /settings для настройки уведомлений"
+            )
+        )
+        asyncio.create_task(delete_message(instruction, 60))
+    await delete_message(callback.message)

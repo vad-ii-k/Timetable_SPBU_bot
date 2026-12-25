@@ -1,128 +1,72 @@
-""" Handling the keyboard with a schedule """
+"""Navigation between days, weeks and schedule formats."""
 
 from aiogram import F, Router, flags
-from aiogram.enums import ChatAction
-from aiogram.filters import and_f
+from aiogram.enums import ChatAction, ContentType
 from aiogram.types import CallbackQuery
 
-from tgbot.handlers.helpers import (
-    answer_callback_quietly,
-    change_message_to_loading,
-    delete_message,
-    schedule_keyboard_helper,
-)
+from tgbot.handlers.helpers import answer_callback_quietly, change_message_to_loading, delete_message
+from tgbot.keyboards.inline import create_schedule_keyboard
 from tgbot.misc.cb_data import ScheduleCallbackFactory
-from tgbot.services.schedule.getting_shedule import (
-    get_image_day_schedule,
-    get_image_week_schedule,
-    get_text_day_schedule,
-    get_text_week_schedule,
-)
+from tgbot.services.schedule.getting_shedule import get_image_day_schedule, get_text_day_schedule, get_week_schedule
 
 router = Router()
+
+
+async def _replace_schedule(callback: CallbackQuery, data: ScheduleCallbackFactory, *, is_picture: bool) -> None:
+    """Replace the current schedule and keep the keyboard in sync with its content."""
+    message = callback.message
+    await answer_callback_quietly(callback)
+    await change_message_to_loading(message)
+    if data.week_counter is not None:
+        text, photo, _ = await get_week_schedule(data.tt_id, data.user_type, data.week_counter, is_picture=is_picture)
+    elif is_picture:
+        text, photo = await get_image_day_schedule(data.tt_id, data.user_type, data.day_counter)
+    else:
+        text = await get_text_day_schedule(data.tt_id, data.user_type, data.day_counter)
+        photo = None
+
+    keyboard = await create_schedule_keyboard(is_photo=is_picture, callback_data=data)
+    if photo is not None:
+        await message.answer_document(document=photo, caption=text, reply_markup=keyboard)
+    else:
+        await message.answer(text=text, reply_markup=keyboard)
+    await delete_message(message)
 
 
 @router.callback_query(ScheduleCallbackFactory.filter(F.button.in_({"1-1", "1-2", "1-3"})))
 @flags.chat_action(ChatAction.TYPING)
 async def schedule_days_callback(callback: CallbackQuery, callback_data: ScheduleCallbackFactory):
-    """
-    Handling button clicks to change the day using a scheduled keyboard
-    :param callback:
-    :param callback_data:
-    """
-    await answer_callback_quietly(callback)
-    await change_message_to_loading(callback.message)
+    """Show the previous day, today or the next day."""
     callback_data.week_counter = None
-    if callback_data.day_counter is None:
-        callback_data.day_counter = 0
+    day = callback_data.day_counter or 0
     match callback_data.button:
         case "1-1":
-            callback_data.day_counter -= 1
+            callback_data.day_counter = day - 1
         case "1-2":
             callback_data.day_counter = 0
         case "1-3":
-            callback_data.day_counter += 1
-    tt_id, user_type, day_counter = (
-        callback_data.tt_id,
-        callback_data.user_type,
-        callback_data.day_counter,
-    )
-    if callback.message.content_type == "document":
-        text, photo = await get_image_day_schedule(tt_id, user_type, day_counter=day_counter)
-        await schedule_keyboard_helper(callback, callback_data, text, photo)
-    else:
-        text = await get_text_day_schedule(tt_id, user_type, day_counter=day_counter)
-        await schedule_keyboard_helper(callback, callback_data, text)
-    await delete_message(callback.message, 0)
+            callback_data.day_counter = day + 1
+    await _replace_schedule(callback, callback_data, is_picture=callback.message.content_type == ContentType.DOCUMENT)
 
 
 @router.callback_query(ScheduleCallbackFactory.filter(F.button.in_({"2-1", "2-2"})))
 @flags.chat_action(ChatAction.TYPING)
 async def schedule_weeks_callback(callback: CallbackQuery, callback_data: ScheduleCallbackFactory):
-    """
-    Handling button clicks to change the week using a scheduled keyboard
-    :param callback:
-    :param callback_data:
-    """
-    await answer_callback_quietly(callback)
-    await change_message_to_loading(callback.message)
+    """Show this week or the next one."""
     callback_data.day_counter = None
-    if callback_data.week_counter is None:
-        callback_data.week_counter = 0
-    match callback_data.button:
-        case "2-1":
-            callback_data.week_counter = 0
-        case "2-2":
-            callback_data.week_counter += 1
-    tt_id, user_type, week_counter = (
-        callback_data.tt_id,
-        callback_data.user_type,
-        callback_data.week_counter,
-    )
-    if callback.message.content_type == "document":
-        text, photo = await get_image_week_schedule(tt_id, user_type, week_counter=week_counter)
-        await schedule_keyboard_helper(callback, callback_data, text, photo)
-    else:
-        text, _ = await get_text_week_schedule(tt_id, user_type, week_counter=week_counter)
-        await schedule_keyboard_helper(callback, callback_data, text)
-    await delete_message(callback.message, 0)
+    week = callback_data.week_counter or 0
+    callback_data.week_counter = 0 if callback_data.button == "2-1" else week + 1
+    await _replace_schedule(callback, callback_data, is_picture=callback.message.content_type == ContentType.DOCUMENT)
 
 
-@router.callback_query(and_f(ScheduleCallbackFactory.filter(F.button == "3-1"), F.message.document))
-@flags.chat_action(ChatAction.TYPING)
-async def schedule_document_callback(callback: CallbackQuery, callback_data: ScheduleCallbackFactory):
-    """
-    Handling button clicks to change the schedule view using a scheduled keyboard
-    :param callback:
-    :param callback_data:
-    """
-    await answer_callback_quietly(callback)
-    await change_message_to_loading(callback.message)
-    tt_id, user_type = callback_data.tt_id, callback_data.user_type
-    if callback_data.week_counter is not None:
-        text, _ = await get_text_week_schedule(tt_id, user_type, week_counter=callback_data.week_counter)
-        await schedule_keyboard_helper(callback, callback_data, text)
-    else:
-        text = await get_text_day_schedule(tt_id, user_type, day_counter=callback_data.day_counter)
-        await schedule_keyboard_helper(callback, callback_data, text)
-    await delete_message(callback.message, 0)
-
-
-@router.callback_query(and_f(ScheduleCallbackFactory.filter(F.button == "3-1"), ~F.message.document))
-@flags.chat_action(ChatAction.UPLOAD_DOCUMENT)
-async def schedule_text_callback(callback: CallbackQuery, callback_data: ScheduleCallbackFactory):
-    """
-    Handling button clicks to change the schedule view using a scheduled keyboard
-    :param callback:
-    :param callback_data:
-    """
-    await answer_callback_quietly(callback)
-    await change_message_to_loading(callback.message)
-    tt_id, user_type = callback_data.tt_id, callback_data.user_type
-    if callback_data.week_counter is not None:
-        text, photo = await get_image_week_schedule(tt_id, user_type, week_counter=callback_data.week_counter)
-        await schedule_keyboard_helper(callback, callback_data, text, photo)
-    else:
-        text, photo = await get_image_day_schedule(tt_id, user_type, day_counter=callback_data.day_counter)
-        await schedule_keyboard_helper(callback, callback_data, text, photo)
-    await delete_message(callback.message, 0)
+@router.callback_query(
+    ScheduleCallbackFactory.filter(F.button == "3-1"), F.message.document, flags={"chat_action": ChatAction.TYPING}
+)
+@router.callback_query(
+    ScheduleCallbackFactory.filter(F.button == "3-1"),
+    ~F.message.document,
+    flags={"chat_action": ChatAction.UPLOAD_DOCUMENT},
+)
+async def toggle_schedule_view(callback: CallbackQuery, callback_data: ScheduleCallbackFactory):
+    """Keep the selected day or week when switching format."""
+    await _replace_schedule(callback, callback_data, is_picture=not callback.message.document)

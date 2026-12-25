@@ -1,67 +1,33 @@
-""" Auxiliary functions for event handling """
+"""Auxiliary functions for event handling"""
 
 import asyncio
-import re
 from contextlib import suppress
 
 from aiogram.enums import ContentType
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
-from aiogram.fsm.context import FSMContext
-from aiogram.types import BufferedInputFile, CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message
 from aiogram.utils.i18n import gettext as _
 
 from tgbot.config import bot
-from tgbot.keyboards.inline import create_schedule_keyboard, create_schedule_subscription_keyboard
+from tgbot.keyboards.inline import create_schedule_keyboard
 from tgbot.misc.cb_data import ScheduleCallbackFactory
-from tgbot.services.db_api import db_commands as database
 from tgbot.services.db_api.db_models import Settings
 from tgbot.services.schedule.data_classes import UserType
-from tgbot.services.schedule.getting_shedule import get_image_week_schedule, get_text_week_schedule
+from tgbot.services.schedule.getting_shedule import get_week_schedule
 
 
-async def send_schedule(
-    state: FSMContext, settings: Settings, tt_id: int, user_type: UserType, *, subscription: bool = False
-) -> None:
-    """Send a week and optionally offer to make it the main schedule."""
-    tg_user_id = state.key.user_id
+async def send_schedule(tg_user_id: int, settings: Settings, tt_id: int, user_type: UserType) -> str:
+    """Send the week and return the schedule name."""
     is_picture = settings.schedule_view_is_picture
     reply_markup = await create_schedule_keyboard(
         is_photo=is_picture, callback_data=ScheduleCallbackFactory(tt_id=tt_id, user_type=user_type)
     )
-    if is_picture:
-        schedule_text, photo = await get_image_week_schedule(tt_id, user_type, week_counter=0)
-        await bot.send_document(chat_id=tg_user_id, document=photo, caption=schedule_text, reply_markup=reply_markup)
-        schedule_name = re.findall(r">(.*)<", schedule_text)[0]
+    text, photo, name = await get_week_schedule(tt_id, user_type, week_counter=0, is_picture=is_picture)
+    if photo is not None:
+        await bot.send_document(chat_id=tg_user_id, document=photo, caption=text, reply_markup=reply_markup)
     else:
-        schedule_text, schedule_name = await get_text_week_schedule(tt_id, user_type, week_counter=0)
-        await bot.send_message(chat_id=tg_user_id, text=schedule_text, reply_markup=reply_markup)
-    await state.update_data({"schedule_name": schedule_name})
-
-    if subscription:
-        current = await database.get_main_schedule(settings.user_id)
-        if current is None or schedule_name != current.name:
-            await send_subscription_question(tg_user_id)
-
-
-async def schedule_keyboard_helper(
-    callback: CallbackQuery,
-    callback_data: ScheduleCallbackFactory,
-    text: str,
-    photo: BufferedInputFile | None = None,
-) -> None:
-    """
-    Sends a message with a schedule depending on the type of content
-    :param callback:
-    :param callback_data:
-    :param text:
-    :param photo:
-    """
-    is_photo = photo is not None
-    reply_markup = await create_schedule_keyboard(is_photo=is_photo, callback_data=callback_data)
-    if is_photo:
-        await callback.message.answer_document(document=photo, caption=text, reply_markup=reply_markup)
-    else:
-        await callback.message.answer(text=text, reply_markup=reply_markup)
+        await bot.send_message(chat_id=tg_user_id, text=text, reply_markup=reply_markup)
+    return name
 
 
 async def change_message_to_loading(message: Message) -> None:
@@ -89,22 +55,5 @@ async def delete_message(message: Message, sleep_time: int = 0) -> None:
     :param sleep_time: number of seconds after which the message will be deleted
     """
     await asyncio.sleep(sleep_time)
-    with suppress(TelegramAPIError, TelegramBadRequest):
+    with suppress(TelegramAPIError):
         await message.delete()
-
-
-async def send_subscription_question(tg_user_id: int) -> None:
-    """
-    Sending a message with a subscription question
-    :param tg_user_id: telegram user id
-    """
-    answer_sub = await bot.send_message(
-        chat_id=tg_user_id,
-        text=_(
-            "ℹ️ Для быстрого доступа 💨 к расписанию командой /my_schedule "
-            "и возможности настроить уведомления 🔔 о предстоящих занятиях необходимо подписаться на расписание\n"
-            "⚙️ Хотите сделать это расписание своим основным?"
-        ),
-        reply_markup=await create_schedule_subscription_keyboard(),
-    )
-    asyncio.create_task(delete_message(answer_sub, 60))

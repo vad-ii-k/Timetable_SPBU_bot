@@ -1,4 +1,4 @@
-""" Module for launching the bot """
+"""Module for launching the bot"""
 
 import asyncio
 import logging
@@ -77,7 +77,7 @@ async def main():
         db=1,
     )
     storage = RedisStorage(redis)
-    dispatcher = Dispatcher(storage=storage)
+    dispatcher = Dispatcher(storage=storage, redis=redis)
     dispatcher.shutdown.register(engine.dispose)
 
     for router in [

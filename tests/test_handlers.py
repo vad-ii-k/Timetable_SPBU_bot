@@ -7,8 +7,11 @@ from unittest.mock import AsyncMock
 import pytest
 from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 from aiogram.methods import SendMessage
-from aiogram.types import ErrorEvent, Message, Update
+from aiogram.types import CallbackQuery, ErrorEvent, Message, Update
+from aiogram.utils.i18n import I18n
 from environs import Env
+
+from tgbot.services.schedule.data_classes import UserType
 
 pytestmark = pytest.mark.asyncio
 
@@ -93,6 +96,34 @@ async def test_quiet_broadcast_retry():
     bot.send_message.assert_awaited_with(1, "test", disable_notification=True)
 
 
+@pytest.mark.parametrize("as_document", [True, False])
+async def test_navigation_keeps_format_until_toggled(monkeypatch, as_document):
+    from tgbot.handlers import schedule
+    from tgbot.misc.cb_data import ScheduleCallbackFactory
+
+    content = (
+        {"document": {"file_id": "1", "file_unique_id": "1"}, "caption": "Week"} if as_document else {"text": "Week"}
+    )
+    callback = CallbackQuery(
+        id="1",
+        chat_instance="1",
+        from_user={"id": 42, "first_name": "Student", "is_bot": False},
+        message=Message(message_id=1, date=1, chat={"id": 42, "type": "private"}, **content),
+    )
+    replace = AsyncMock()
+    monkeypatch.setattr(schedule, "_replace_schedule", replace)
+    data = ScheduleCallbackFactory(tt_id=45, user_type=UserType.STUDENT)
+    for button, day, week in [("2-2", None, 1), ("1-1", -1, None), ("3-1", -1, None)]:
+        data.button = button
+        event = callback.model_copy(update={"data": data.pack()})
+        await schedule.router.propagate_event("callback_query", event)
+        replace.assert_awaited_once()
+        data = replace.await_args.args[1]
+        assert (data.day_counter, data.week_counter) == (day, week)
+        assert replace.await_args.kwargs["is_picture"] == (not as_document if button == "3-1" else as_document)
+        replace.reset_mock()
+
+
 async def test_broadcast_continues_if_recording_block_fails(monkeypatch, caplog):
     from tgbot.services import broadcaster
 
@@ -103,3 +134,30 @@ async def test_broadcast_continues_if_recording_block_fails(monkeypatch, caplog)
     await broadcaster.broadcast(bot, [1, 2], "news")
     assert "offline" in caplog.text
     bot.send_message.assert_awaited_with(2, "news", disable_notification=False)
+
+
+async def test_subscription_uses_the_clicked_offer_once(monkeypatch, tmp_path):
+    from tgbot.handlers import searching
+    from tgbot.misc.cb_data import ScheduleSubscriptionCallbackFactory
+
+    offers = {}
+    redis = AsyncMock()
+    redis.set.side_effect = lambda key, value, ex: offers.update({key: value})
+    redis.getdel.side_effect = lambda key: offers.pop(key, None)
+    save = AsyncMock()
+    monkeypatch.setattr(searching.database, "set_main_schedule", save)
+    monkeypatch.setattr(searching, "bot", AsyncMock())
+    monkeypatch.setattr(searching, "delete_message", AsyncMock())
+    callback = AsyncMock()
+    callback.from_user.id = 42
+    callback.message.message_id = 1
+    with I18n(path=tmp_path, default_locale="ru").context():
+        for msg_id, name in [(1, "A"), (2, "B")]:
+            searching.bot.send_message.return_value = SimpleNamespace(message_id=msg_id)
+            await searching.send_subscription_question(redis, 42, msg_id, UserType.STUDENT, name)
+        for _ in range(2):
+            await searching.schedule_subscription_callback(
+                callback, ScheduleSubscriptionCallbackFactory(answer=True), redis, SimpleNamespace(user_id=7)
+            )
+    save.assert_awaited_once_with(user_id=7, tt_id=1, user_type=UserType.STUDENT, schedule_name="A")
+    assert len(offers) == 1

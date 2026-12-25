@@ -3,18 +3,12 @@
 import datetime
 
 from aiogram import F, Router
-from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery
 from aiogram.utils.i18n import gettext as _
 
 from tgbot.handlers.commands import settings_command
-from tgbot.handlers.helpers import delete_message
 from tgbot.keyboards.inline import create_settings_daily_summary_keyboard, create_settings_keyboard
-from tgbot.misc.cb_data import (
-    ScheduleSubscriptionCallbackFactory,
-    SettingsCallbackFactory,
-    SettingsDailySummaryCallbackFactory,
-)
+from tgbot.misc.cb_data import SettingsCallbackFactory, SettingsDailySummaryCallbackFactory
 from tgbot.services.db_api import db_commands as database
 from tgbot.services.db_api.db_models import Settings
 
@@ -74,37 +68,3 @@ async def settings_language_callback(callback: CallbackQuery, settings: Settings
         show_alert=True,
     )
     await callback.message.delete()
-
-
-@router.callback_query(ScheduleSubscriptionCallbackFactory.filter())
-async def schedule_subscription_callback(
-    callback: CallbackQuery, callback_data: ScheduleSubscriptionCallbackFactory, state: FSMContext, settings: Settings
-):
-    """Save the selected schedule if the user confirms."""
-    if callback_data.answer:
-        data = await state.get_data()
-        tt_id = data.get("tt_id")
-        if tt_id is None:
-            await callback.answer(_("⚠️ Сначала выберите расписание"), show_alert=True)
-            await delete_message(callback.message)
-            return
-        await database.set_main_schedule(
-            user_id=settings.user_id,
-            tt_id=int(tt_id),
-            user_type=data.get("user_type"),
-            schedule_name=data.get("schedule_name"),
-        )
-        instruction = await callback.message.answer(
-            _(
-                "Вы подписались на расписание! ✅\n"
-                "Воспользуйтесь командой:\n"
-                "— /my_schedule для просмотра своего основного расписания\n"
-                "— /settings для настройки уведомлений"
-            )
-        )
-        await callback.message.delete()
-        await delete_message(instruction, 60)
-        await state.set_data({})
-    else:
-        await callback.answer(text=_("Вы отказались от подписки! ❌"), show_alert=False)
-        await callback.message.delete()

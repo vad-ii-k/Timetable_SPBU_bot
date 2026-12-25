@@ -93,15 +93,14 @@ async def settings_command(message: Message, settings: Settings):
 
 @router.message(Command("my_schedule"))
 @flags.chat_action(ChatAction.TYPING)
-async def my_schedule_command(message: Message, state: FSMContext, settings: Settings):
+async def my_schedule_command(message: Message, settings: Settings):
     """Show the main schedule."""
     if message.chat.type != ChatType.PRIVATE:
         return
     main_schedule = await database.get_main_schedule(settings.user_id)
     if main_schedule:
         user_type = UserType.STUDENT if main_schedule.user_type_is_student else UserType.EDUCATOR
-        await state.update_data({"tt_id": main_schedule.timetable_id, "user_type": user_type})
-        await send_schedule(state, settings, main_schedule.timetable_id, user_type)
+        await send_schedule(message.chat.id, settings, main_schedule.timetable_id, user_type)
     else:
         await message.answer(
             text=_(

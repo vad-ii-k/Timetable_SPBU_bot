@@ -1,4 +1,4 @@
-""" Functions for getting a schedule """
+"""Functions for getting a schedule"""
 
 from datetime import date, timedelta
 
@@ -27,19 +27,16 @@ async def get_schedule_from_tt_depending_on_user_type(
     return await fetch(tt_id, from_date=str(monday), to_date=str(sunday))
 
 
-async def get_text_week_schedule(tt_id: int, user_type: UserType, week_counter: int) -> tuple[str, str]:
-    """
-
-    :param tt_id:
-    :param user_type:
-    :param week_counter:
-    :return:
-    """
+async def get_week_schedule(
+    tt_id: int, user_type: UserType, week_counter: int, *, is_picture: bool
+) -> tuple[str, BufferedInputFile | None, str]:
+    """Return the message text or caption, optional PNG and schedule name."""
     monday, sunday = get_monday_and_sunday_dates(week_counter=week_counter)
-    schedule_from_timetable = await get_schedule_from_tt_depending_on_user_type(tt_id, user_type, monday, sunday)
-    schedule = await schedule_from_timetable.get_schedule_week_header()
-    schedule = await schedule_week_body(schedule, schedule_from_timetable.events_days)
-    return schedule, schedule_from_timetable.name
+    schedule = await get_schedule_from_tt_depending_on_user_type(tt_id, user_type, monday, sunday)
+    header = await schedule.get_schedule_week_header()
+    if is_picture:
+        return header, await get_rendered_image(schedule), schedule.name
+    return await schedule_week_body(header, schedule.events_days), None, schedule.name
 
 
 async def get_text_day_schedule(tt_id: int, user_type: UserType, day_counter: int) -> str:
@@ -55,21 +52,6 @@ async def get_text_day_schedule(tt_id: int, user_type: UserType, day_counter: in
     schedule = await schedule_from_timetable.get_schedule_week_header()
     schedule = await schedule_day_body(schedule, schedule_from_timetable.events_days, day_counter)
     return schedule
-
-
-async def get_image_week_schedule(tt_id: int, user_type: UserType, week_counter: int) -> tuple[str, BufferedInputFile]:
-    """
-
-    :param tt_id:
-    :param user_type:
-    :param week_counter:
-    :return:
-    """
-    monday, sunday = get_monday_and_sunday_dates(week_counter=week_counter)
-    schedule_from_timetable = await get_schedule_from_tt_depending_on_user_type(tt_id, user_type, monday, sunday)
-    schedule = await schedule_from_timetable.get_schedule_week_header()
-    photo = await get_rendered_image(schedule_from_timetable)
-    return schedule, photo
 
 
 async def get_image_day_schedule(tt_id: int, user_type: UserType, day_counter: int) -> tuple[str, BufferedInputFile]:
